@@ -66,6 +66,16 @@ Official setup guides for all four services checked **2026-11-05**. **GPT (Codex
 
 Menus and availability depend on your account, region and workspace policy. If the menu is missing, see the linked official guide. Each Paseo host needs its own public URL and approval. After a plugin reload, start the server again.
 
+## Use saved agent profiles
+
+Agent profiles are launch setups saved in Paseo under **Settings → your host → Agents → Agent profiles**: a provider, model, permission mode and thinking level, optionally a system prompt, plus a **When to use** note. Every approved chat connection can use the profiles saved on that host.
+
+- “Which profiles do I have?” lists them with their notes.
+- “Use the Review profile on the current diff” starts the task with that profile's saved settings. The chat may also choose a profile whose notes match the task, and tells you which one it used.
+- Without a profile, `create_agent` works as before: you or the chat choose a provider and model, and the provider's default mode applies.
+
+`create_agent` takes `profile` (ID or exact unique name) or `provider`, never both. A profile without a model uses its provider's default model. Profile notes are sent to the chat; the saved system prompt is applied on the host and is not sent. The saved permission mode is applied as it is, including modes that skip approval prompts, so treat profiles as part of what a connection is allowed to do. Editing a profile affects tasks started later, not agents already running.
+
 ## Wait for results
 
 Ask “Tell the login agent to run tests, wait until it finishes, then summarize the result.” The chat can call `wait_for_agent` repeatedly without asking you to check progress manually:

@@ -25,6 +25,8 @@ Select the connector in your chat, then ask naturally:
 - “Stop that task.”
 - “Bring back the archived login task's original session.”
 - “Summarize the login task's history and hand it to a new Codex agent.”
+- “Which profiles do I have?”
+- “Use the Review profile for the login bug.”
 
 The chat model chooses and combines tools; no invocation keyword is required. It keeps task IDs within the current chat. Exact unique task/workspace names also work, and ambiguous names require selection. The web chat brand does not determine which coding provider runs the task.
 
@@ -35,7 +37,8 @@ The chat model chooses and combines tools; no invocation keyword is required. It
 | `list_agents` | List allowed tasks and their state, optionally by project or workspace; include archived tasks when needed. |
 | `list_providers` | Discover available coding providers for a workspace. |
 | `list_models` | Choose a provider model. |
-| `create_agent` | Create a task in an allowed workspace, optionally selecting its parent project; return an acceptance receipt. |
+| `list_profiles` | List the agent profiles saved on this host with their notes. |
+| `create_agent` | Create a task in an allowed workspace, optionally selecting its parent project, by provider/model or by a saved profile; return an acceptance receipt. |
 | `send_agent_prompt` | Send into the active turn (`steer`, default, with interrupt fallback) or interrupt/replace it (`interrupt`); neither is a completion queue. |
 | `get_agent` | Inspect summary, status, conversation messages, or paged work activity; optionally wait up to 20 seconds. |
 | `wait_for_agent` | Poll one agent or up to 10 until a finish/permission request, with short repeatable waits and a message excerpt. |
@@ -47,6 +50,8 @@ The chat model chooses and combines tools; no invocation keyword is required. It
 | `import_agent` | Recover an original provider session (`native`) or start a separate session from history (`handoff`). |
 
 Acceptance is not completion, and an idle state is not proof of success. Follow history cursors before claiming to have read a whole conversation. The chat model generates retry keys and reuses them only for the same intended operation.
+
+An agent profile is a launch setup the host owner saved in Paseo. `list_profiles` returns each profile's ID, name, provider/model, mode, thinking level and notes. `create_agent` accepts `profile` by ID or by an exact name that is unique on the host, instead of `provider`; passing both is an error, and an unknown or ambiguous name returns `needs_selection` without starting anything. The daemon is read on every call, so a profile edited in Paseo applies to the next task. The saved mode, thinking level, features and system prompt are applied on the host; only the notes are sent to the chat. A profile without a model uses its provider's default model. Profiles are not scoped per connection: every approved connection sees the host's profiles, and a saved mode applies as it is, including modes that skip approval prompts.
 
 Native import requires host-wide access with the current CLI, retained provider session data, and provider recovery support. It does not send a follow-up prompt or change the provider. Handoff needs read access to the source and creation access to the destination; it carries a chat-written summary plus bounded recent history. It does not restore old files, branches, worktrees, or provider runtime state.
 
@@ -191,7 +196,7 @@ npm run typecheck
 npm test
 ```
 
-The suite covers HTTP MCP, OAuth, scoped access, lifecycle, import/handoff, concurrent retries, and access changes during requests. Mutation tests use fake Paseo APIs and CLI execution; actual user-session restoration and new-agent execution are not part of those checks. Public HTTPS authentication, owner approval, SDK reads, and revocation have been checked separately.
+The suite covers HTTP MCP, OAuth, scoped access, lifecycle, profiles, import/handoff, concurrent retries, and access changes during requests. Mutation tests use fake Paseo APIs and CLI execution; actual user-session restoration and new-agent execution are not part of those checks. Profile checks were also run once against Paseo 0.21.1 on macOS through the SDK calls pasear makes: reading the saved profiles and starting an agent with a profile's mode, thinking level and system prompt. Feature values, ACP providers, and a web chat using the new `profile` argument were not exercised live. Public HTTPS authentication, owner approval, SDK reads, and revocation have been checked separately.
 
 ## License
 
