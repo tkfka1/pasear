@@ -51,7 +51,7 @@ test("Claude-compatible MCP initialization and tool discovery do not require a l
   const h = await harness(t, {});
   await h.connect();
   const { tools } = await h.client.listTools();
-  assert.equal(tools.length, 15);
+  assert.equal(tools.length, 16);
   assert.ok(tools.some(({ name }) => name === "create_agent"));
   assert.ok(tools.some(({ name }) => name === "get_agent"));
   assert.ok(!tools.some(({ name }) => /kill|permission|config/.test(name)));
@@ -355,6 +355,120 @@ test("multiple workspaces/providers/models request a choice without starting any
   // Explicit model discovery yields values that can be passed back unchanged.
   const discovered = await h.client.callTool({ name: "list_models", arguments: { cwd: "/repo", provider: "codex" } });
   assert.equal(discovered.structuredContent.models[0].provider, "codex/model");
+  assert.equal(creates, 0);
+});
+
+const savedProfiles = [
+  { id: "profile-review", name: "Review", provider: "claude", model: "opus", modeId: "plan", thinkingOptionId: "high", systemPrompt: "  Review only.  ", options: { fast_mode: true }, notes: "Independent review of a diff." },
+  { id: "profile-quick", name: "Quick", provider: "codex", featureValues: { web_search: false }, modeId: "default" },
+  { id: "profile-blank", name: " ", provider: "claude", model: "haiku", systemPrompt: "   " },
+];
+
+function profilesApi(extra = {}) {
+  let reads = 0;
+  return {
+    reads: () => reads,
+    api: {
+      config: { async get() { reads++; return { requestId: "config-1", config: { agentProfiles: savedProfiles, auth: { password: "secret-password-hash" }, plugins: { key: "secret-plugin-key" } } }; } },
+      ...extra,
+    },
+  };
+}
+
+test("list_profiles exposes saved launch setups and their notes, not system prompts or daemon config", async (t) => {
+  const h = await harness(t, profilesApi().api);
+  await h.connect();
+  const result = await h.client.callTool({ name: "list_profiles", arguments: {} });
+  assert.equal(result.isError, undefined);
+  assert.deepEqual(result.structuredContent, { entries: [
+    { id: "profile-review", name: "Review", provider: "claude/opus", modeId: "plan", thinkingOptionId: "high", notes: "Independent review of a diff." },
+    { id: "profile-quick", name: "Quick", provider: "codex", modeId: "default", thinkingOptionId: null, notes: null },
+    { id: "profile-blank", name: " ", provider: "claude/haiku", modeId: null, thinkingOptionId: null, notes: null },
+  ] });
+  for (const secret of ["Review only", "secret-password-hash", "secret-plugin-key", "fast_mode"]) assert.ok(!JSON.stringify(result).includes(secret), secret);
+});
+
+test("a named profile starts a task with its saved mode, thinking level, system prompt and features", async (t) => {
+  let created;
+  const h = await harness(t, profilesApi({ agents: { async create(options) {
+    created = options;
+    return { id: "agent-review", current: () => ({ id: "agent-review", status: "running", workspaceId: "ws-1" }) };
+  } } }).api);
+  await h.connect();
+  const request = { profile: " review ", cwd: "/repo", prompt: "Review the diff", requestKey: "review-1" };
+  const result = await h.client.callTool({ name: "create_agent", arguments: request });
+  assert.equal(result.isError, undefined);
+  assert.equal(result.structuredContent.agentId, "agent-review");
+  assert.deepEqual(result.structuredContent.profile, { id: "profile-review", name: "Review", provider: "claude/opus", modeId: "plan", thinkingOptionId: "high" });
+  assert.equal(created.title, "Review the diff");
+  assert.equal(created.prompt, "Review the diff");
+  assert.deepEqual(created.config, { provider: "claude/opus", modeId: "plan", thinkingOptionId: "high", systemPrompt: "  Review only.  ", featureValues: { fast_mode: true } });
+  assert.deepEqual(created.labels, { source: "pasear", connection: "test" });
+  assert.match(created.idempotencyKey, /^[a-f0-9]{64}$/);
+  await h.client.callTool({ name: "create_agent", arguments: { ...request, profile: "profile-review" } });
+  assert.equal(created.config.modeId, "plan");
+});
+
+test("a profile without a model uses its provider's default model, and saved features merge with options winning", async (t) => {
+  let created;
+  const h = await harness(t, profilesApi({
+    agents: { async create(options) { created = options; return { id: "agent-quick", current: () => null }; } },
+    providers: { snapshot: async ({ cwd }) => { assert.equal(cwd, "/repo"); return { entries: [{ provider: "codex", enabled: true, status: "ready" }] }; },
+      listModels: async () => ({ models: [{ id: "default-model", isDefault: true }] }) },
+  }).api);
+  await h.connect();
+  const result = await h.client.callTool({ name: "create_agent", arguments: { profile: "Quick", cwd: "/repo", prompt: "Work", requestKey: "quick-1" } });
+  assert.equal(result.isError, undefined);
+  assert.deepEqual(created.config, { provider: "codex/default-model", modeId: "default", featureValues: { web_search: false } });
+  // Only the prompt is trimmed; a blank system prompt and absent settings are not sent.
+  const blank = await h.client.callTool({ name: "create_agent", arguments: { profile: "profile-blank", cwd: "/repo", prompt: "Work", requestKey: "blank-1" } });
+  assert.equal(blank.isError, undefined);
+  assert.equal(created.config.provider, "claude/haiku");
+  assert.ok(!("systemPrompt" in created.config) && !("modeId" in created.config) && !("featureValues" in created.config));
+});
+
+test("profiles without provider, with both inputs, unknown, or ambiguous start nothing and request a choice", async (t) => {
+  let creates = 0, reads = 0;
+  let profiles = [{ id: "a", name: "Same", provider: "codex" }, { id: "b", name: "same", provider: "codex" }];
+  const h = await harness(t, {
+    agents: { create: async () => { creates++; return { id: "agent-b", current: () => null }; } },
+    config: { async get() { reads++; return { requestId: "config-1", config: { agentProfiles: profiles } }; } },
+    providers: { snapshot: async () => ({ entries: [{ provider: "codex", enabled: true, status: "ready" }] }), listModels: async () => ({ models: [{ id: "m", isDefault: true }] }) },
+  });
+  await h.connect();
+  const call = (args) => h.client.callTool({ name: "create_agent", arguments: { prompt: "Work", requestKey: "choose-profile", ...args } });
+  const both = await call({ profile: "Same", provider: "codex/m", cwd: "/repo" });
+  assert.equal(both.isError, true); assert.equal(both.content[0].text, "Pass either profile or provider, not both.");
+  // An exact ID wins over a name that several profiles share.
+  assert.equal((await call({ profile: "b", cwd: "/repo" })).isError, undefined);
+  const ambiguous = await call({ profile: "SAME", cwd: "/repo" });
+  assert.equal(ambiguous.structuredContent.status, "needs_selection");
+  assert.equal(ambiguous.structuredContent.kind, "profile");
+  assert.deepEqual(ambiguous.structuredContent.choices.map(({ id }) => id), ["a", "b"]);
+  assert.match(ambiguous.structuredContent.nextAction, /exact name or ID/);
+  assert.equal((await call({ profile: "missing", cwd: "/repo" })).structuredContent.kind, "profile");
+  profiles = [];
+  const none = await call({ profile: "missing", cwd: "/repo" });
+  assert.equal(none.structuredContent.kind, "profile");
+  assert.deepEqual(none.structuredContent.choices, []);
+  assert.match(none.structuredContent.nextAction, /no saved agent profiles/);
+  // Profiles are read from the daemon for each call, never cached across requests.
+  assert.equal(reads, 4);
+  assert.equal(creates, 1);
+  assert.equal((await h.client.callTool({ name: "list_profiles", arguments: {} })).structuredContent.entries.length, 0);
+  assert.equal(reads, 5);
+});
+
+test("a daemon error while reading profiles is reported without leaking SDK details", async (t) => {
+  let creates = 0;
+  const h = await harness(t, {
+    agents: { create: async () => { creates++; } },
+    config: { async get() { throw new Error("secret-password https://app.paseo.sh/#offer=secret"); } },
+  });
+  await h.connect();
+  const result = await h.client.callTool({ name: "create_agent", arguments: { profile: "Review", cwd: "/repo", prompt: "Work", requestKey: "profile-error" } });
+  assert.equal(result.isError, true); assert.match(result.content[0].text, /Paseo operation failed/);
+  assert.ok(!JSON.stringify(result).includes("secret-password"));
   assert.equal(creates, 0);
 });
 
