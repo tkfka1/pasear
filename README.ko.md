@@ -16,13 +16,13 @@ Paseo 데몬·앱 0.11.2 이상, 플러그인 활성화, npm과 호스트의 `pa
 paseo plugin add tkfka1/pasear
 ```
 
-Paseo 플러그인 목록에서 **pasear**를 찾아 설치해도 됩니다. 목록 설치는 검토가 끝난 버전을 사용하므로 GitHub보다 늦을 수 있습니다. GitHub의 **v0.14.0**을 직접 설치하려면:
+Paseo 플러그인 목록에서 **pasear**를 찾아 설치해도 됩니다. 목록 설치는 검토가 끝난 버전을 사용하므로 GitHub보다 늦을 수 있습니다. GitHub의 **v0.15.0**을 직접 설치하려면:
 
 ```bash
-paseo plugin add git:tkfka1/pasear --ref v0.14.0
+paseo plugin add git:tkfka1/pasear --ref v0.15.0
 ```
 
-기존 설치는 `paseo plugin update paseo-mcp-plugin`으로 업데이트합니다. Git 직접 설치에서 이 릴리스를 지정하려면 `paseo plugin update paseo-mcp-plugin --ref v0.14.0`을 사용합니다. 업데이트 후 MCP 서버를 다시 시작하세요. 저장한 설정과 승인된 연결은 유지됩니다.
+기존 설치는 `paseo plugin update paseo-mcp-plugin`으로 업데이트합니다. Git 직접 설치에서 이 릴리스를 지정하려면 `paseo plugin update paseo-mcp-plugin --ref v0.15.0`을 사용합니다. 업데이트 후 MCP 서버를 다시 시작하세요. 저장한 설정과 승인된 연결은 유지됩니다.
 
 Paseo 사이드바에서 **pasear**를 열고 아래 두 방법 중 하나로 연결합니다.
 

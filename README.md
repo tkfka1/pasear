@@ -16,13 +16,13 @@ Environment checked **2026-11-05**: Paseo CLI/daemon **0.15.0**, Node.js **24.21
 paseo plugin add tkfka1/pasear
 ```
 
-Or find **pasear** in Paseo's plugin directory. Registry installs use the reviewed release and can lag behind GitHub. To install GitHub release **v0.14.0** directly:
+Or find **pasear** in Paseo's plugin directory. Registry installs use the reviewed release and can lag behind GitHub. To install GitHub release **v0.15.0** directly:
 
 ```bash
-paseo plugin add git:tkfka1/pasear --ref v0.14.0
+paseo plugin add git:tkfka1/pasear --ref v0.15.0
 ```
 
-Update an existing installation with `paseo plugin update paseo-mcp-plugin`. For a direct Git installation, use `paseo plugin update paseo-mcp-plugin --ref v0.14.0` to select this release. After updating, start the MCP server again; saved settings and approved connections are retained.
+Update an existing installation with `paseo plugin update paseo-mcp-plugin`. For a direct Git installation, use `paseo plugin update paseo-mcp-plugin --ref v0.15.0` to select this release. After updating, start the MCP server again; saved settings and approved connections are retained.
 
 Open **pasear** in the Paseo sidebar, then choose one connection method below.
 
